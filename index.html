@@ -6,8 +6,10 @@
   <title>HavaDurumu — Premium Dashboard</title>
   <link rel="preconnect" href="https://fonts.googleapis.com"/>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Nunito:wght@700;800;900&display=swap" rel="stylesheet"/>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
   <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
   <style>
     /* ============================================================
        RESET & VARIABLES
@@ -35,9 +37,10 @@
       --card:rgba(255,255,255,.85);
       --card-solid:#fff;
       --card-border:rgba(0,0,0,.06);
-      --card-hover-shadow:0 8px 30px rgba(0,0,0,.1);
+      --card-hover-shadow:0 14px 36px rgba(37,99,235,.12), 0 4px 12px rgba(0,0,0,.06);
       --glass:rgba(255,255,255,.55);
       --glass-border:rgba(255,255,255,.4);
+      --spotlight:radial-gradient(320px circle at var(--mx,50%) var(--my,50%),rgba(59,130,246,.14),transparent 70%);
       /* Text */
       --text:#0f172a;
       --text-2:#475569;
@@ -57,7 +60,6 @@
       --shadow-lg:0 10px 40px rgba(0,0,0,.1);
       --dur:.3s;
       --ease:cubic-bezier(.4,0,.2,1);
-      /* Hero */
       --hero:linear-gradient(135deg,#56ccf2,#2f80ed);
     }
 
@@ -69,9 +71,10 @@
       --card:rgba(22,28,45,.75);
       --card-solid:#151c30;
       --card-border:rgba(255,255,255,.06);
-      --card-hover-shadow:0 8px 30px rgba(0,0,0,.4);
+      --card-hover-shadow:0 14px 40px rgba(0,0,0,.55), 0 0 24px rgba(59,130,246,.15);
       --glass:rgba(22,28,45,.55);
       --glass-border:rgba(255,255,255,.08);
+      --spotlight:radial-gradient(320px circle at var(--mx,50%) var(--my,50%),rgba(96,165,250,.18),transparent 70%);
       --text:#e2e8f0;
       --text-2:#94a3b8;
       --text-3:#64748b;
@@ -91,6 +94,34 @@
     ::-webkit-scrollbar-track{background:transparent}
     ::-webkit-scrollbar-thumb{background:var(--text-3);border-radius:3px}
     ::-webkit-scrollbar-thumb:hover{background:var(--text-2)}
+
+    /* ============================================================
+       INTERACTIVE TILT & SPOTLIGHT EFFECT
+       ============================================================ */
+    .tilt-el{
+      position:relative;
+      overflow:hidden;
+      transform-style:preserve-3d;
+      will-change:transform;
+    }
+    .tilt-el::after{
+      content:'';
+      position:absolute;
+      inset:0;
+      background:var(--spotlight);
+      opacity:0;
+      transition:opacity .3s var(--ease);
+      pointer-events:none;
+      z-index:1;
+      border-radius:inherit;
+    }
+    [data-animations="on"] .tilt-el:hover::after{
+      opacity:1;
+    }
+    .tilt-el > *{
+      position:relative;
+      z-index:2;
+    }
 
     /* ============================================================
        SIDEBAR
@@ -115,12 +146,14 @@
       display:flex;align-items:center;justify-content:center;
       font-size:1.2rem;flex-shrink:0;
       box-shadow:0 4px 12px rgba(59,130,246,.3);
+      transition:transform .4s cubic-bezier(.34,1.56,.64,1);
     }
+    .sidebar-brand:hover .brand-logo{transform:rotate(-12deg) scale(1.1)}
     .brand-name{font-size:1.15rem;font-weight:800;color:#fff;opacity:1;transition:opacity .15s}
     .brand-sub{font-size:.7rem;color:#64748b;font-weight:500;margin-top:1px}
     .sidebar.collapsed .brand-name,.sidebar.collapsed .brand-sub{opacity:0;pointer-events:none}
 
-    .sidebar-nav{flex:1;padding:16px 12px;display:flex;flex-direction:column;gap:2px}
+    .sidebar-nav{flex:1;padding:16px 12px;display:flex;flex-direction:column;gap:4px}
 
     .nav-item{
       display:flex;align-items:center;gap:14px;
@@ -132,33 +165,38 @@
       font-weight:600;width:100%;text-align:left;
       position:relative;
     }
-    .nav-item:hover{color:#cbd5e1;background:var(--sb-hover);transform:translateX(4px)}
+    .nav-item:hover{color:#cbd5e1;background:var(--sb-hover);transform:translateX(5px)}
+    .nav-item:hover .nav-icon{transform:scale(1.18) rotate(-6deg);color:#60a5fa}
     .nav-item.active{
       background:var(--sb-active-bg);color:var(--sb-text-active);
       box-shadow:var(--sb-active-shadow);transform:translateX(0);
     }
-    .nav-item .nav-icon{width:20px;height:20px;flex-shrink:0;stroke-width:2}
+    .nav-item.active .nav-icon{color:#fff;transform:scale(1.05)}
+    .nav-item .nav-icon{width:20px;height:20px;flex-shrink:0;stroke-width:2;transition:transform .3s cubic-bezier(.34,1.56,.64,1),color .2s}
     .nav-item .nav-label{opacity:1;transition:opacity .15s}
     .sidebar.collapsed .nav-label{opacity:0;pointer-events:none}
 
-    /* Badge for notifications */
     .nav-badge{
       position:absolute;right:12px;top:50%;transform:translateY(-50%);
       background:var(--danger);color:#fff;font-size:.65rem;font-weight:800;
       min-width:20px;height:20px;border-radius:10px;
       display:flex;align-items:center;justify-content:center;padding:0 6px;
+      animation:pulseBadge 2s infinite;
     }
+    @keyframes pulseBadge{0%,100%{box-shadow:0 0 0 0 rgba(239,68,68,.5)}50%{box-shadow:0 0 0 6px rgba(239,68,68,0)}}
     .sidebar.collapsed .nav-badge{right:6px;min-width:16px;height:16px;font-size:.55rem;padding:0 4px}
 
-    /* Sidebar city summary */
     .sidebar-city{
       padding:14px 16px;margin:0 12px 8px;
       border-radius:var(--radius-sm);
       background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.06);
-      display:none;overflow:hidden;
+      display:none;overflow:hidden;cursor:pointer;
+      transition:all .25s var(--ease);
     }
+    .sidebar-city:hover{background:rgba(255,255,255,.09);transform:translateY(-2px)}
     .sidebar-city.show{display:flex;align-items:center;gap:12px}
-    .sidebar-city .sc-icon{font-size:1.8rem;flex-shrink:0}
+    .sidebar-city .sc-icon{font-size:1.8rem;flex-shrink:0;transition:transform .3s}
+    .sidebar-city:hover .sc-icon{transform:scale(1.15) rotate(8deg)}
     .sidebar-city .sc-name{font-size:.82rem;font-weight:700;color:#e2e8f0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
     .sidebar-city .sc-temp{font-size:1.1rem;font-weight:900;color:#fff}
     .sidebar-city .sc-desc{font-size:.7rem;color:#64748b;margin-top:1px}
@@ -202,11 +240,12 @@
       display:flex;align-items:center;
       background:var(--bg);border:2px solid var(--card-border);
       border-radius:50px;padding:0 4px 0 16px;
-      transition:border-color var(--dur),box-shadow var(--dur),background var(--dur);
+      transition:border-color var(--dur),box-shadow var(--dur),background var(--dur),transform .2s;
     }
     .topbar-search .si-wrap:focus-within{
       border-color:var(--accent);
       box-shadow:0 0 0 4px var(--accent-glow);
+      transform: translateY(-1px);
     }
     .topbar-search .si-icon{color:var(--text-3);flex-shrink:0}
     .topbar-search .si-icon i{width:18px;height:18px}
@@ -219,10 +258,10 @@
       padding:8px 18px;border:none;border-radius:50px;
       background:var(--accent);color:#fff;font-family:inherit;
       font-size:.82rem;font-weight:700;cursor:pointer;
-      transition:transform .15s,box-shadow .15s;white-space:nowrap;
+      transition:transform .2s cubic-bezier(.34,1.56,.64,1),box-shadow .2s;white-space:nowrap;
     }
-    .topbar-search .si-btn:hover{box-shadow:0 4px 12px var(--accent-glow)}
-    .topbar-search .si-btn:active{transform:scale(.96)}
+    .topbar-search .si-btn:hover{box-shadow:0 4px 14px var(--accent-glow);transform:scale(1.05)}
+    .topbar-search .si-btn:active{transform:scale(.95)}
 
     .topbar-suggest{
       position:absolute;top:calc(100% + 8px);left:0;right:0;
@@ -235,12 +274,12 @@
     .sg-item{
       padding:11px 18px;cursor:pointer;font-size:.88rem;
       border-bottom:1px solid var(--card-border);
-      transition:background .15s;display:flex;align-items:center;gap:10px;
+      transition:background .15s,padding-left .2s;display:flex;align-items:center;gap:10px;
       color:var(--text);
     }
     .sg-item:last-child{border:none}
-    .sg-item:hover{background:var(--accent-soft)}
-    .sg-item i{width:16px;height:16px;color:var(--text-3);flex-shrink:0}
+    .sg-item:hover{background:var(--accent-soft);padding-left:24px}
+    .sg-item i{width:16px;height:16px;color:var(--accent);flex-shrink:0}
 
     .topbar-right{display:flex;align-items:center;gap:14px;margin-left:auto}
     .topbar-clock{
@@ -251,25 +290,16 @@
       transition:background var(--dur),border-color var(--dur);
     }
 
-    .gps-btn{
+    .gps-btn,.theme-toggle{
       background:var(--bg);border:2px solid var(--card-border);
       border-radius:50%;width:40px;height:40px;
       display:flex;align-items:center;justify-content:center;
       cursor:pointer;color:var(--text-2);
-      transition:all .2s;
+      transition:all .3s cubic-bezier(.34,1.56,.64,1);
     }
-    .gps-btn:hover{border-color:var(--accent);color:var(--accent);transform:scale(1.05)}
-    .gps-btn i{width:18px;height:18px}
-
-    .theme-toggle{
-      background:var(--bg);border:2px solid var(--card-border);
-      border-radius:50%;width:40px;height:40px;
-      display:flex;align-items:center;justify-content:center;
-      cursor:pointer;color:var(--text-2);
-      transition:all .3s var(--ease);
-    }
-    .theme-toggle:hover{border-color:var(--accent);color:var(--accent);transform:rotate(30deg) scale(1.05)}
-    .theme-toggle i{width:18px;height:18px;transition:transform .4s var(--ease)}
+    .gps-btn:hover{border-color:var(--accent);color:var(--accent);transform:scale(1.12) rotate(-15deg);box-shadow:0 4px 12px var(--accent-glow)}
+    .theme-toggle:hover{border-color:var(--accent);color:var(--accent);transform:rotate(35deg) scale(1.12);box-shadow:0 4px 12px var(--accent-glow)}
+    .gps-btn i,.theme-toggle i{width:18px;height:18px}
 
     /* ============================================================
        MAIN CONTENT
@@ -308,79 +338,138 @@
        ============================================================ */
     .hero{
       border-radius:24px;padding:0;margin-bottom:28px;overflow:hidden;
-      box-shadow:0 10px 50px rgba(0,0,0,.15);display:none;position:relative;
-      min-height:260px;
+      box-shadow:0 12px 50px rgba(0,0,0,.16);display:none;position:relative;
+      min-height:265px;transition:transform .25s ease-out, box-shadow .3s ease;
     }
     .hero.show{display:block}
+    .hero:hover{box-shadow:0 18px 60px rgba(37,99,235,.24)}
     .hero canvas{position:absolute;top:0;left:0;width:100%;height:100%;pointer-events:none;z-index:1}
     .hero-inner{
       position:relative;z-index:2;padding:36px 36px 32px;color:#fff;
-      background:linear-gradient(180deg,transparent 0%,rgba(0,0,0,.12) 100%);
+      background:linear-gradient(180deg,transparent 0%,rgba(0,0,0,.16) 100%);
     }
     .hero-top{display:flex;justify-content:space-between;align-items:flex-start}
     .hero-city{
       font-family:'Nunito',sans-serif;font-size:2.2rem;font-weight:900;
       line-height:1.1;text-shadow:0 2px 12px rgba(0,0,0,.2);
     }
-    .hero-date{font-size:.88rem;opacity:.75;margin-top:6px;font-weight:500}
+    .hero-date{font-size:.88rem;opacity:.8;margin-top:6px;font-weight:500}
     .hero-fav{
-      background:rgba(255,255,255,.15);border:1px solid rgba(255,255,255,.2);
+      background:rgba(255,255,255,.15);border:1px solid rgba(255,255,255,.25);
       border-radius:14px;width:48px;height:48px;font-size:1.3rem;
       cursor:pointer;display:flex;align-items:center;justify-content:center;
-      backdrop-filter:blur(10px);transition:all .25s;
+      backdrop-filter:blur(10px);transition:all .3s cubic-bezier(.34,1.56,.64,1);
     }
-    .hero-fav:hover{transform:scale(1.1);background:rgba(255,255,255,.25)}
+    .hero-fav:hover{transform:scale(1.18) rotate(8deg);background:rgba(255,255,255,.3)}
+    .hero-fav:active{transform:scale(.9)}
 
-    .hero-weather{display:flex;align-items:center;gap:24px;margin-top:24px}
-    .hero-emoji{font-size:5.5rem;filter:drop-shadow(0 4px 12px rgba(0,0,0,.2));animation:float 4s ease-in-out infinite}
+    .hero-weather{display:flex;align-items:center;gap:24px;margin-top:24px;transition:transform .15s ease-out}
+    .hero-emoji{
+      font-size:5.5rem;filter:drop-shadow(0 6px 16px rgba(0,0,0,.22));
+      animation:float 4s ease-in-out infinite;
+      transition:transform .2s ease-out;
+      cursor:pointer;user-select:none;
+    }
+    .hero-emoji:hover{transform:scale(1.18) rotate(-8deg)!important}
     @keyframes float{0%,100%{transform:translateY(0)}50%{transform:translateY(-8px)}}
     [data-animations="off"] .hero-emoji{animation:none}
     .hero-temp{
       font-family:'Nunito',sans-serif;font-size:5rem;font-weight:900;
       line-height:1;text-shadow:0 4px 20px rgba(0,0,0,.2);
     }
-    .hero-desc{font-size:1.15rem;opacity:.85;margin-top:6px;font-weight:600;text-transform:capitalize}
+    .hero-desc{font-size:1.15rem;opacity:.9;margin-top:6px;font-weight:600;text-transform:capitalize}
 
     .hero-chips{display:flex;flex-wrap:wrap;gap:10px;margin-top:28px}
     .hero-chip{
-      background:rgba(255,255,255,.13);backdrop-filter:blur(8px);
-      border:1px solid rgba(255,255,255,.15);border-radius:var(--radius-sm);
+      background:rgba(255,255,255,.14);backdrop-filter:blur(8px);
+      border:1px solid rgba(255,255,255,.18);border-radius:var(--radius-sm);
       padding:8px 14px;display:flex;align-items:center;gap:8px;
-      font-size:.82rem;font-weight:600;transition:all .2s;
+      font-size:.82rem;font-weight:600;transition:all .25s cubic-bezier(.34,1.56,.64,1);
+      cursor:default;
     }
-    .hero-chip:hover{background:rgba(255,255,255,.2);transform:translateY(-2px)}
-    .hero-chip i{width:15px;height:15px;opacity:.8}
+    .hero-chip:hover{background:rgba(255,255,255,.26);transform:translateY(-4px) scale(1.04);box-shadow:0 6px 16px rgba(0,0,0,.15)}
+    .hero-chip i{width:15px;height:15px;opacity:.85}
     .hero-chip .hc-val{font-weight:800}
 
     /* ============================================================
-       DETAIL CARDS
+       DETAIL CARDS & COMPASS
        ============================================================ */
-    .detail-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:14px;margin-bottom:28px}
+    .detail-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(175px,1fr));gap:14px;margin-bottom:28px}
     .detail-card{
       background:var(--card);backdrop-filter:blur(12px);
       border:1px solid var(--card-border);border-radius:var(--radius);
-      padding:18px;transition:all var(--dur) var(--ease);
+      padding:18px;transition:box-shadow var(--dur) var(--ease),border-color var(--dur);
       cursor:default;
     }
-    .detail-card:hover{transform:translateY(-3px);box-shadow:var(--card-hover-shadow)}
+    .detail-card:hover{box-shadow:var(--card-hover-shadow);border-color:rgba(59,130,246,.35)}
     .detail-card .dc-top{display:flex;align-items:center;gap:8px;margin-bottom:10px}
     .detail-card .dc-icon{
-      width:36px;height:36px;border-radius:10px;
+      width:38px;height:38px;border-radius:11px;
       display:flex;align-items:center;justify-content:center;
       background:var(--accent-soft);color:var(--accent);
+      transition:transform .35s cubic-bezier(.34,1.56,.64,1);
     }
+    .detail-card:hover .dc-icon{transform:scale(1.18) rotate(-10deg)}
     .detail-card .dc-icon i{width:18px;height:18px}
     .detail-card .dc-label{font-size:.72rem;font-weight:700;color:var(--text-3);text-transform:uppercase;letter-spacing:.5px}
-    .detail-card .dc-val{font-size:1.45rem;font-weight:900;line-height:1.2}
-    .detail-card .dc-sub{font-size:.75rem;color:var(--text-3);margin-top:3px}
-    /* Accent variants */
-    .dc-humidity .dc-icon{background:rgba(6,182,212,.1);color:#06b6d4}
-    .dc-wind .dc-icon{background:rgba(139,92,246,.1);color:#8b5cf6}
-    .dc-pressure .dc-icon{background:rgba(245,158,11,.1);color:#f59e0b}
-    .dc-cloud .dc-icon{background:rgba(100,116,139,.1);color:#64748b}
-    .dc-sunrise .dc-icon{background:rgba(251,146,60,.1);color:#fb923c}
-    .dc-sunset .dc-icon{background:rgba(236,72,153,.1);color:#ec4899}
-    .dc-direction .dc-icon{background:rgba(16,185,129,.1);color:#10b981}
+    .detail-card .dc-val{font-size:1.45rem;font-weight:900;line-height:1.2;display:flex;align-items:center;gap:8px}
+    .detail-card .dc-sub{font-size:.75rem;color:var(--text-3);margin-top:4px}
+
+    .dc-humidity .dc-icon{background:rgba(6,182,212,.12);color:#06b6d4}
+    .dc-wind .dc-icon{background:rgba(139,92,246,.12);color:#8b5cf6}
+    .dc-pressure .dc-icon{background:rgba(245,158,11,.12);color:#f59e0b}
+    .dc-cloud .dc-icon{background:rgba(100,116,139,.12);color:#64748b}
+    .dc-sunrise .dc-icon{background:rgba(251,146,60,.12);color:#fb923c}
+    .dc-sunset .dc-icon{background:rgba(236,72,153,.12);color:#ec4899}
+    .dc-direction .dc-icon{background:rgba(16,185,129,.12);color:#10b981}
+
+    .compass-svg{
+      width:28px;height:28px;flex-shrink:0;
+      transition:transform .7s cubic-bezier(.34,1.56,.64,1);
+    }
+    .detail-card:hover .compass-svg{
+      filter:drop-shadow(0 0 6px rgba(16,185,129,.5));
+    }
+
+    /* ============================================================
+       AIR QUALITY & UV SECTION
+       ============================================================ */
+    .aqi-wrap{display:none;margin-bottom:28px}
+    .aqi-wrap.show{display:block}
+    .aqi-grid{display:grid;grid-template-columns:1.3fr 1fr;gap:16px}
+    .aqi-main-card{
+      display:flex;flex-direction:column;justify-content:space-between;
+    }
+    .aqi-header{display:flex;justify-content:space-between;align-items:center;margin-bottom:14px}
+    .aqi-badge{
+      padding:5px 12px;border-radius:50px;font-size:.76rem;font-weight:800;
+      color:#fff;letter-spacing:.3px;
+    }
+    .aqi-score-row{display:flex;align-items:baseline;gap:12px;margin-bottom:14px}
+    .aqi-score{font-size:2.6rem;font-weight:900;font-family:'Nunito',sans-serif;line-height:1}
+    .aqi-score-desc{font-size:.86rem;color:var(--text-2);font-weight:600}
+    .aqi-bar-track{
+      height:10px;border-radius:6px;
+      background:linear-gradient(90deg,#10b981 0%,#f59e0b 40%,#ef4444 75%,#7e22ce 100%);
+      position:relative;margin:10px 0 18px;
+    }
+    .aqi-bar-thumb{
+      position:absolute;top:50%;transform:translate(-50%,-50%);
+      width:18px;height:18px;border-radius:50%;
+      background:#fff;border:3px solid var(--text);
+      box-shadow:0 2px 8px rgba(0,0,0,.3);
+      transition:left .8s cubic-bezier(.34,1.56,.64,1);
+    }
+    .aqi-metrics{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}
+    .aqi-m{
+      background:var(--bg);border:1px solid var(--card-border);
+      border-radius:var(--radius-sm);padding:10px;text-align:center;
+      transition:transform .25s var(--ease),border-color .2s;
+    }
+    .aqi-m:hover{transform:translateY(-3px);border-color:var(--accent)}
+    .aqi-m-lbl{font-size:.7rem;font-weight:700;color:var(--text-3)}
+    .aqi-m-val{font-size:1.05rem;font-weight:800;margin-top:3px}
+    .aqi-m-unit{font-size:.65rem;color:var(--text-3)}
 
     /* ============================================================
        SECTION HEADER
@@ -396,15 +485,16 @@
        ============================================================ */
     .hourly-wrap{display:none;margin-bottom:28px}
     .hourly-wrap.show{display:block}
-    .hourly-scroll{display:flex;gap:10px;overflow-x:auto;padding:4px 2px 8px}
+    .hourly-scroll{display:flex;gap:10px;overflow-x:auto;padding:8px 4px 12px}
     .h-card{
       background:var(--card);border:1px solid var(--card-border);
       border-radius:var(--radius);padding:14px 16px;
-      text-align:center;min-width:82px;flex-shrink:0;
-      cursor:pointer;transition:all .25s var(--ease);
+      text-align:center;min-width:84px;flex-shrink:0;
+      cursor:pointer;transition:all .25s cubic-bezier(.34,1.56,.64,1);
       position:relative;
     }
-    .h-card:hover{transform:translateY(-4px);box-shadow:var(--card-hover-shadow)}
+    .h-card:hover{transform:translateY(-6px) scale(1.04);box-shadow:var(--card-hover-shadow);border-color:var(--accent)}
+    .h-card:hover .h-emoji{transform:scale(1.22) rotate(6deg)}
     .h-card.now{
       border-color:var(--accent);
       box-shadow:0 0 0 3px var(--accent-glow),var(--shadow);
@@ -415,19 +505,18 @@
       box-shadow:0 0 0 2px var(--accent-glow);
     }
     .h-card .h-time{font-size:.72rem;font-weight:700;color:var(--text-3);margin-bottom:6px}
-    .h-card .h-emoji{font-size:1.6rem;margin-bottom:6px}
+    .h-card .h-emoji{font-size:1.65rem;margin-bottom:6px;transition:transform .25s cubic-bezier(.34,1.56,.64,1);display:inline-block}
     .h-card .h-temp{font-size:.95rem;font-weight:800}
 
-    /* Hourly detail panel */
     .hourly-detail{
       display:none;margin-top:12px;
       animation:slideDown .25s var(--ease);
     }
     .hourly-detail.show{display:block}
     .hourly-detail-inner{
-      background:var(--card);border:1px solid var(--card-border);
+      background:var(--bg);border:1px solid var(--card-border);
       border-radius:var(--radius);padding:18px 22px;
-      display:flex;flex-wrap:wrap;gap:20px;align-items:center;
+      display:flex;flex-wrap:wrap;gap:20px;align-items:center;justify-content:space-between;
     }
     .hd-main{display:flex;align-items:center;gap:14px}
     .hd-main .hd-emoji{font-size:2.4rem}
@@ -443,25 +532,26 @@
        ============================================================ */
     .forecast-wrap{display:none;margin-bottom:28px}
     .forecast-wrap.show{display:block}
-    .fc-list{display:flex;flex-direction:column;gap:6px}
+    .fc-list{display:flex;flex-direction:column;gap:8px}
     .fc-item{
       display:flex;align-items:center;
       background:var(--card);border:1px solid var(--card-border);
       border-radius:var(--radius-sm);padding:14px 18px;
-      transition:all .2s var(--ease);cursor:default;
+      transition:all .25s var(--ease);cursor:default;
     }
-    .fc-item:hover{transform:translateX(4px);box-shadow:var(--shadow)}
+    .fc-item:hover{transform:translateX(6px) scale(1.005);box-shadow:var(--card-hover-shadow);border-color:rgba(59,130,246,.35)}
+    .fc-item:hover .fc-emoji{transform:scale(1.25) rotate(-8deg)}
     .fc-item.today{
       border-color:var(--accent);border-width:2px;
       background:var(--accent-soft);
     }
-    .fc-day{width:100px;font-weight:700;font-size:.88rem}
+    .fc-day{width:110px;font-weight:700;font-size:.88rem}
     .fc-day small{display:block;font-weight:500;color:var(--text-3);font-size:.72rem;margin-top:1px}
-    .fc-emoji{font-size:1.5rem;width:40px;text-align:center}
+    .fc-emoji{font-size:1.55rem;width:44px;text-align:center;transition:transform .25s cubic-bezier(.34,1.56,.64,1)}
     .fc-desc{flex:1;font-size:.82rem;color:var(--text-2);text-align:center}
-    .fc-bar-wrap{width:100px;height:6px;background:var(--card-border);border-radius:3px;margin:0 16px;overflow:hidden}
-    .fc-bar{height:100%;border-radius:3px;background:linear-gradient(90deg,#3b82f6,#f59e0b,#ef4444);transition:width .6s var(--ease),margin-left .6s var(--ease)}
-    .fc-temps{font-weight:800;font-size:.88rem;white-space:nowrap;min-width:100px;text-align:right}
+    .fc-bar-wrap{width:120px;height:7px;background:var(--card-border);border-radius:4px;margin:0 16px;overflow:hidden}
+    .fc-bar{height:100%;border-radius:4px;background:linear-gradient(90deg,#3b82f6,#f59e0b,#ef4444);transition:width .6s var(--ease),margin-left .6s var(--ease)}
+    .fc-temps{font-weight:800;font-size:.88rem;white-space:nowrap;min-width:105px;text-align:right}
     .fc-temps span{color:var(--text-3);font-weight:600}
 
     /* ============================================================
@@ -469,18 +559,19 @@
        ============================================================ */
     .qf-wrap{display:none;margin-bottom:28px}
     .qf-wrap.show{display:block}
-    .qf-scroll{display:flex;gap:12px;overflow-x:auto;padding:4px 2px 8px}
+    .qf-scroll{display:flex;gap:14px;overflow-x:auto;padding:6px 4px 12px}
     .qf-card{
       background:var(--card);border:1px solid var(--card-border);
       border-radius:var(--radius);padding:18px 22px;
-      min-width:175px;flex-shrink:0;cursor:pointer;
-      transition:all .25s var(--ease);box-shadow:var(--shadow-sm);
+      min-width:180px;flex-shrink:0;cursor:pointer;
+      transition:box-shadow .25s var(--ease),border-color .25s;box-shadow:var(--shadow-sm);
     }
-    .qf-card:hover{transform:translateY(-4px);box-shadow:var(--card-hover-shadow)}
+    .qf-card:hover{box-shadow:var(--card-hover-shadow);border-color:rgba(59,130,246,.4)}
+    .qf-card:hover .qf-emoji{transform:scale(1.2) rotate(8deg)}
     .qf-city{font-weight:800;font-size:.9rem;margin-bottom:8px;display:flex;align-items:center;gap:6px}
     .qf-city i{width:14px;height:14px;color:var(--accent)}
     .qf-row{display:flex;align-items:center;gap:10px}
-    .qf-emoji{font-size:1.8rem}
+    .qf-emoji{font-size:1.85rem;transition:transform .25s cubic-bezier(.34,1.56,.64,1)}
     .qf-temp{font-size:1.5rem;font-weight:900}
     .qf-desc{font-size:.75rem;color:var(--text-3);margin-top:6px}
 
@@ -491,20 +582,21 @@
     .city-card{
       background:var(--card);border:1px solid var(--card-border);
       border-radius:var(--radius);padding:22px;cursor:pointer;
-      box-shadow:var(--shadow-sm);transition:all .25s var(--ease);
+      box-shadow:var(--shadow-sm);transition:box-shadow .25s var(--ease),border-color .25s;
       position:relative;overflow:hidden;
     }
     .city-card::before{
       content:'';position:absolute;top:0;left:0;right:0;height:4px;
       background:linear-gradient(90deg,var(--accent),#8b5cf6);opacity:0;
-      transition:opacity .2s;
+      transition:opacity .2s;z-index:3;
     }
-    .city-card:hover{transform:translateY(-5px);box-shadow:var(--card-hover-shadow)}
+    .city-card:hover{box-shadow:var(--card-hover-shadow);border-color:rgba(59,130,246,.35)}
     .city-card:hover::before{opacity:1}
     .cc-name{font-size:1.1rem;font-weight:800;margin-bottom:10px;display:flex;align-items:center;gap:8px}
     .cc-name i{width:18px;height:18px;color:var(--accent)}
     .cc-main{display:flex;align-items:center;gap:14px}
-    .cc-emoji{font-size:2.8rem}
+    .cc-emoji{font-size:2.8rem;transition:transform .3s cubic-bezier(.34,1.56,.64,1)}
+    .city-card:hover .cc-emoji{transform:scale(1.18) rotate(-8deg)}
     .cc-temp{font-size:2.2rem;font-weight:900}
     .cc-desc{font-size:.85rem;color:var(--text-2);margin-top:8px}
     .cc-details{display:flex;gap:14px;margin-top:14px;font-size:.8rem;color:var(--text-3)}
@@ -516,11 +608,29 @@
       border-radius:50%;width:30px;height:30px;
       display:flex;align-items:center;justify-content:center;
       cursor:pointer;color:var(--text-3);opacity:0;
-      transition:all .2s;
+      transition:all .2s;z-index:4;
     }
     .cc-del i{width:14px;height:14px}
     .city-card:hover .cc-del{opacity:1}
-    .cc-del:hover{background:var(--danger);color:#fff;border-color:var(--danger)}
+    .cc-del:hover{background:var(--danger);color:#fff;border-color:var(--danger);transform:scale(1.15)}
+
+    /* ============================================================
+       PAGE: MAP (LEAFLET)
+       ============================================================ */
+    .map-wrapper{
+      background:var(--card);border:1px solid var(--card-border);
+      border-radius:var(--radius);padding:16px;box-shadow:var(--shadow);
+    }
+    .map-toolbar{
+      display:flex;justify-content:space-between;align-items:center;
+      flex-wrap:wrap;gap:12px;margin-bottom:14px;
+    }
+    .map-hint{font-size:.84rem;color:var(--text-2);display:flex;align-items:center;gap:6px}
+    .map-hint i{width:16px;height:16px;color:var(--accent)}
+    #weather-map{
+      width:100%;height:520px;border-radius:var(--radius-sm);
+      z-index:1;border:1px solid var(--card-border);
+    }
 
     /* ============================================================
        PAGE: ANALYSIS
@@ -528,21 +638,24 @@
     .chart-card{
       background:var(--card);border:1px solid var(--card-border);
       border-radius:var(--radius);padding:22px;margin-bottom:20px;
-      box-shadow:var(--shadow-sm);
+      box-shadow:var(--shadow-sm);transition:box-shadow .25s,border-color .25s;
     }
+    .chart-card:hover{box-shadow:var(--card-hover-shadow);border-color:rgba(59,130,246,.3)}
     .chart-card canvas{width:100%!important;max-height:220px}
     .analysis-stats{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:14px;margin-bottom:24px}
     .an-stat{
       background:var(--card);border:1px solid var(--card-border);
       border-radius:var(--radius);padding:20px;text-align:center;
-      box-shadow:var(--shadow-sm);transition:all .2s;
+      box-shadow:var(--shadow-sm);transition:box-shadow .25s,border-color .25s;
     }
-    .an-stat:hover{transform:translateY(-3px);box-shadow:var(--shadow)}
+    .an-stat:hover{box-shadow:var(--card-hover-shadow);border-color:rgba(59,130,246,.35)}
     .an-stat .as-icon{
-      width:44px;height:44px;border-radius:12px;
+      width:46px;height:46px;border-radius:12px;
       display:flex;align-items:center;justify-content:center;
-      margin:0 auto 10px;font-size:1.4rem;
+      margin:0 auto 10px;font-size:1.45rem;
+      transition:transform .3s cubic-bezier(.34,1.56,.64,1);
     }
+    .an-stat:hover .as-icon{transform:scale(1.18) rotate(-8deg)}
     .an-stat .as-label{font-size:.72rem;font-weight:700;color:var(--text-3);text-transform:uppercase;letter-spacing:.5px}
     .an-stat .as-val{font-size:1.7rem;font-weight:900;margin-top:4px}
     .an-stat .as-sub{font-size:.78rem;color:var(--text-2);margin-top:2px}
@@ -556,21 +669,22 @@
       background:var(--card);border:1px solid var(--card-border);
       border-radius:var(--radius);padding:18px 22px;
       display:flex;gap:16px;box-shadow:var(--shadow-sm);
-      transition:all .2s;overflow:hidden;position:relative;
+      transition:all .25s var(--ease);overflow:hidden;position:relative;
     }
     .notif-card::before{
-      content:'';position:absolute;left:0;top:0;bottom:0;width:4px;
+      content:'';position:absolute;left:0;top:0;bottom:0;width:4px;z-index:3;
     }
     .notif-card.nc-warn::before{background:var(--warning)}
     .notif-card.nc-danger::before{background:var(--danger)}
     .notif-card.nc-info::before{background:var(--info)}
     .notif-card.nc-success::before{background:var(--success)}
-    .notif-card:hover{transform:translateX(4px)}
+    .notif-card:hover{transform:translateX(6px);box-shadow:var(--card-hover-shadow)}
     .nc-icon{
       width:48px;height:48px;border-radius:14px;
       display:flex;align-items:center;justify-content:center;
-      flex-shrink:0;font-size:1.5rem;
+      flex-shrink:0;font-size:1.5rem;transition:transform .3s cubic-bezier(.34,1.56,.64,1);
     }
+    .notif-card:hover .nc-icon{transform:scale(1.15) rotate(-8deg)}
     .nc-warn .nc-icon{background:rgba(245,158,11,.1)}
     .nc-danger .nc-icon{background:rgba(239,68,68,.1)}
     .nc-info .nc-icon{background:rgba(6,182,212,.1)}
@@ -608,12 +722,13 @@
       width:40px;height:40px;border-radius:12px;
       display:flex;align-items:center;justify-content:center;
       background:var(--accent-soft);color:var(--accent);
+      transition:transform .3s cubic-bezier(.34,1.56,.64,1);
     }
+    .s-row:hover .s-icon{transform:scale(1.12) rotate(-6deg)}
     .s-icon i{width:20px;height:20px}
     .s-label{font-weight:700;font-size:.9rem}
     .s-desc{font-size:.78rem;color:var(--text-3);margin-top:2px}
 
-    /* Toggle */
     .toggle{
       position:relative;width:52px;height:28px;
       background:var(--card-border);border-radius:14px;
@@ -624,12 +739,11 @@
     .toggle::after{
       content:'';position:absolute;top:3px;left:3px;
       width:22px;height:22px;border-radius:50%;
-      background:#fff;transition:transform .3s var(--ease);
+      background:#fff;transition:transform .3s cubic-bezier(.34,1.56,.64,1);
       box-shadow:0 2px 6px rgba(0,0,0,.15);
     }
     .toggle.on::after{transform:translateX(24px)}
 
-    /* Segmented control */
     .seg{display:flex;background:var(--bg);border-radius:var(--radius-xs);overflow:hidden;border:1px solid var(--card-border)}
     .seg-btn{
       padding:8px 20px;border:none;background:none;
@@ -647,7 +761,8 @@
     .empty-state p{color:var(--text-3);font-size:.9rem;max-width:360px;margin:0 auto}
 
     .welcome{text-align:center;padding:80px 20px 60px}
-    .welcome .w-emoji{font-size:5rem;margin-bottom:20px;animation:float 4s ease-in-out infinite}
+    .welcome .w-emoji{font-size:5rem;margin-bottom:20px;animation:float 4s ease-in-out infinite;display:inline-block;cursor:pointer;transition:transform .3s}
+    .welcome .w-emoji:hover{transform:scale(1.2) rotate(12deg)}
     [data-animations="off"] .welcome .w-emoji{animation:none}
     .welcome h1{font-size:2.4rem;font-weight:900;margin-bottom:12px}
     .welcome p{color:var(--text-2);font-size:1.05rem;max-width:440px;margin:0 auto;line-height:1.6}
@@ -657,11 +772,13 @@
       padding:12px 24px;border-radius:50px;
       font-weight:700;font-size:.88rem;margin-top:28px;
       border:1px solid rgba(59,130,246,.2);
+      cursor:pointer;transition:all .25s cubic-bezier(.34,1.56,.64,1);
     }
+    .welcome .w-hint:hover{transform:translateY(-3px) scale(1.04);box-shadow:0 6px 20px var(--accent-glow)}
     .welcome .w-hint i{width:18px;height:18px}
 
     /* ============================================================
-       FOOTER
+       FOOTER, LOADER & TOAST
        ============================================================ */
     .footer{
       text-align:center;padding:28px;margin-top:40px;
@@ -670,9 +787,6 @@
     }
     .footer a{color:var(--accent);text-decoration:none;font-weight:600}
 
-    /* ============================================================
-       LOADER & TOAST
-       ============================================================ */
     .loader{display:none;justify-content:center;padding:40px}
     .loader.show{display:flex}
     .spinner{
@@ -692,15 +806,15 @@
     .toast.error{background:var(--danger);color:#fff}
     @keyframes toastIn{from{opacity:0;transform:translateY(-12px) translateX(20px)}to{opacity:1;transform:translateY(0) translateX(0)}}
 
-    /* ============================================================
-       OVERLAY (MOBILE)
-       ============================================================ */
     .overlay{display:none;position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:95;backdrop-filter:blur(4px)}
     .overlay.show{display:block}
 
     /* ============================================================
        RESPONSIVE
        ============================================================ */
+    @media(max-width:860px){
+      .aqi-grid{grid-template-columns:1fr}
+    }
     @media(max-width:768px){
       .sidebar{transform:translateX(-100%);width:var(--sidebar-w)!important}
       .sidebar.mobile-open{transform:translateX(0)}
@@ -715,6 +829,7 @@
       .detail-grid{grid-template-columns:repeat(2,1fr)}
       .charts-grid{grid-template-columns:1fr}
       .topbar-clock{display:none}
+      #weather-map{height:380px}
     }
     @media(max-width:480px){
       .hero-city{font-size:1.6rem}
@@ -723,6 +838,7 @@
       .fc-bar-wrap,.fc-desc{display:none}
       .qf-card{min-width:150px}
       .analysis-stats{grid-template-columns:1fr 1fr}
+      .aqi-metrics{grid-template-columns:repeat(2,1fr)}
     }
   </style>
 </head>
@@ -746,6 +862,9 @@
     <button class="nav-item" data-page="cities">
       <i data-lucide="map-pin" class="nav-icon"></i><span class="nav-label">Şehirlerim</span>
     </button>
+    <button class="nav-item" data-page="map">
+      <i data-lucide="map" class="nav-icon"></i><span class="nav-label">İnteraktif Harita</span>
+    </button>
     <button class="nav-item" data-page="analysis">
       <i data-lucide="bar-chart-3" class="nav-icon"></i><span class="nav-label">Detaylı Analiz</span>
     </button>
@@ -757,7 +876,7 @@
       <i data-lucide="settings" class="nav-icon"></i><span class="nav-label">Ayarlar</span>
     </button>
   </nav>
-  <div class="sidebar-city" id="sidebar-city">
+  <div class="sidebar-city" id="sidebar-city" title="Ana sayfada görüntüle">
     <span class="sc-icon" id="sc-icon">—</span>
     <div style="min-width:0">
       <div class="sc-name" id="sc-name">—</div>
@@ -778,7 +897,7 @@
   <div class="topbar-search">
     <div class="si-wrap">
       <span class="si-icon"><i data-lucide="search"></i></span>
-      <input type="text" id="search-input" placeholder="Şehir ara... (ör: İstanbul)" autocomplete="off"/>
+      <input type="text" id="search-input" placeholder="Şehir veya ilçe ara... (ör: Esenyurt, İstanbul)" autocomplete="off"/>
       <button class="si-btn" id="search-btn">Ara</button>
     </div>
     <div class="topbar-suggest" id="suggest-box"></div>
@@ -800,8 +919,8 @@
     <div class="welcome" id="welcome">
       <div class="w-emoji">⛅</div>
       <h1>Hava durumunu öğren!</h1>
-      <p>Bir şehir adı yazarak veya konumunu kullanarak anlık hava durumunu görüntüle.</p>
-      <div class="w-hint"><i data-lucide="search"></i> Yukarıdaki arama çubuğunu kullan</div>
+      <p>Bir şehir adı yazarak veya konumunu kullanarak anlık hava durumunu, hava kalitesini ve 3B interaktif kartları keşfet.</p>
+      <div class="w-hint" id="welcome-hint"><i data-lucide="search"></i> Arama çubuğuna odaklanmak için tıkla</div>
     </div>
 
     <div class="hero" id="hero">
@@ -809,9 +928,9 @@
       <div class="hero-inner">
         <div class="hero-top">
           <div><div class="hero-city" id="hero-city">—</div><div class="hero-date" id="hero-date"></div></div>
-          <button class="hero-fav" id="hero-fav">🤍</button>
+          <button class="hero-fav" id="hero-fav" title="Favorilere Ekle/Çıkar">🤍</button>
         </div>
-        <div class="hero-weather">
+        <div class="hero-weather" id="hero-weather-box">
           <div class="hero-emoji" id="hero-emoji">☀️</div>
           <div><div class="hero-temp" id="hero-temp">--°</div><div class="hero-desc" id="hero-desc">—</div></div>
         </div>
@@ -825,12 +944,52 @@
     </div>
 
     <div id="detail-section" style="display:none">
-      <div class="sec-header"><i data-lucide="layout-grid"></i> Detaylar</div>
+      <div class="sec-header"><i data-lucide="layout-grid"></i> Anlık Detaylar</div>
       <div class="detail-grid" id="detail-grid"></div>
     </div>
 
+    <!-- AIR QUALITY & UV -->
+    <div class="aqi-wrap" id="aqi-wrap">
+      <div class="sec-header"><i data-lucide="wind"></i> Hava Kalitesi ve Güneş İndeksi</div>
+      <div class="aqi-grid">
+        <div class="card tilt-el aqi-main-card">
+          <div>
+            <div class="aqi-header">
+              <div class="card-title" style="margin:0"><i data-lucide="activity"></i> Avrupa Hava Kalitesi (EAQI)</div>
+              <span class="aqi-badge" id="aqi-badge">İyi</span>
+            </div>
+            <div class="aqi-score-row">
+              <div class="aqi-score" id="aqi-score">--</div>
+              <div class="aqi-score-desc" id="aqi-desc">Veri bekleniyor...</div>
+            </div>
+            <div class="aqi-bar-track">
+              <div class="aqi-bar-thumb" id="aqi-thumb" style="left:10%"></div>
+            </div>
+          </div>
+          <div class="aqi-metrics" id="aqi-metrics"></div>
+        </div>
+
+        <div class="card tilt-el aqi-main-card">
+          <div>
+            <div class="aqi-header">
+              <div class="card-title" style="margin:0"><i data-lucide="sun"></i> UV İndeksi & Korunma</div>
+              <span class="aqi-badge" id="uv-badge" style="background:#f59e0b">Orta</span>
+            </div>
+            <div class="aqi-score-row">
+              <div class="aqi-score" id="uv-score">--</div>
+              <div class="aqi-score-desc" id="uv-desc">—</div>
+            </div>
+            <div class="aqi-bar-track" style="background:linear-gradient(90deg,#10b981 0%,#f59e0b 35%,#ef4444 70%,#ec4899 100%)">
+              <div class="aqi-bar-thumb" id="uv-thumb" style="left:10%"></div>
+            </div>
+          </div>
+          <div class="aqi-metrics" id="sun-metrics" style="grid-template-columns:repeat(2,1fr)"></div>
+        </div>
+      </div>
+    </div>
+
     <div class="hourly-wrap" id="hourly-wrap">
-      <div class="sec-header"><i data-lucide="clock"></i> Saatlik Tahmin</div>
+      <div class="sec-header"><i data-lucide="clock"></i> Saatlik Tahmin (Detay için karta tıkla)</div>
       <div class="card" style="padding:16px">
         <div class="hourly-scroll" id="hourly-scroll"></div>
         <div class="hourly-detail" id="hourly-detail"></div>
@@ -849,6 +1008,24 @@
   <div class="page" id="page-cities">
     <div class="sec-header" style="font-size:1.2rem;margin-bottom:24px"><i data-lucide="map-pin"></i> Favori Şehirlerim</div>
     <div id="cities-content"></div>
+  </div>
+
+  <!-- PAGE: MAP -->
+  <div class="page" id="page-map">
+    <div class="sec-header" style="font-size:1.2rem;margin-bottom:24px"><i data-lucide="map"></i> İnteraktif Hava Haritası</div>
+    <div class="map-wrapper">
+      <div class="map-toolbar">
+        <div class="map-hint">
+          <i data-lucide="mouse-pointer-click"></i>
+          Haritada herhangi bir noktaya tıklayarak o konumdaki anlık hava durumunu yükleyebilirsin.
+        </div>
+        <div class="seg" id="map-layer-seg">
+          <button class="seg-btn active" data-layer="standard">Standart</button>
+          <button class="seg-btn" data-layer="radar">Yağış Radarı</button>
+        </div>
+      </div>
+      <div id="weather-map"></div>
+    </div>
   </div>
 
   <!-- PAGE: ANALYSIS -->
@@ -879,7 +1056,7 @@
       <div class="s-row">
         <div class="s-left">
           <div class="s-icon" style="background:rgba(139,92,246,.1);color:#8b5cf6"><i data-lucide="sparkles"></i></div>
-          <div><div class="s-label">Animasyonlar</div><div class="s-desc">Hava efektleri ve mikro animasyonlar</div></div>
+          <div><div class="s-label">İnteraktif 3B İmleç & Hava Efektleri</div><div class="s-desc">Kart eğim (tilt), imleç ışığı ve parçacık animasyonları</div></div>
         </div>
         <button class="toggle on" id="s-animations"></button>
       </div>
@@ -933,8 +1110,8 @@
         <div class="s-left">
           <div class="s-icon" style="background:rgba(6,182,212,.1);color:#06b6d4"><i data-lucide="code-2"></i></div>
           <div>
-            <div class="s-label">HavaDurumu v2.0 — Premium</div>
-            <div class="s-desc">Open-Meteo API · Chart.js · Lucide Icons</div>
+            <div class="s-label">HavaDurumu v2.5 — Premium Interactive</div>
+            <div class="s-desc">Open-Meteo Weather & Air Quality API · Leaflet · Chart.js · Lucide</div>
           </div>
         </div>
       </div>
@@ -951,14 +1128,16 @@
      ============================================================ -->
 <script>
 /* ==========================================================
-   STATE
+   STATE & ENDPOINTS
    ========================================================== */
 const GEO = 'https://geocoding-api.open-meteo.com/v1/search';
 const API = 'https://api.open-meteo.com/v1/forecast';
+const AQI_API = 'https://air-quality-api.open-meteo.com/v1/air-quality';
 
 const S = {
   city: null,
   data: null,
+  aqi: null,
   favs: JSON.parse(localStorage.getItem('wf2') || '[]'),
   cfg: JSON.parse(localStorage.getItem('ws2') || '{}'),
   notifs: [],
@@ -974,7 +1153,7 @@ const save = () => localStorage.setItem('ws2', JSON.stringify(S.cfg));
 const saveFavs = () => localStorage.setItem('wf2', JSON.stringify(S.favs));
 
 /* ==========================================================
-   WMO
+   WMO & THEMES
    ========================================================== */
 const WMO = {
   0:{e:'☀️',d:'Açık gökyüzü',b:'sunny'},1:{e:'🌤️',d:'Çoğunlukla açık',b:'sunny'},
@@ -996,25 +1175,43 @@ const WMO = {
 function w(code){return WMO[code]||{e:'🌡️',d:'Bilinmiyor',b:'default'}}
 
 const HERO_BG = {
-  sunny:'linear-gradient(135deg,#f7971e 0%,#ffd200 50%,#ffe57f 100%)',
-  cloudy:'linear-gradient(135deg,#636e82 0%,#8e99a8 50%,#b0bac5 100%)',
-  rainy:'linear-gradient(135deg,#1a3a5c 0%,#2d5f9a 50%,#4a7cf7 100%)',
-  snowy:'linear-gradient(135deg,#a8c0ff 0%,#cfd9e8 50%,#e8ecf2 100%)',
+  sunny:'linear-gradient(135deg,#f7971e 0%,#ffd200 50%,#f59e0b 100%)',
+  cloudy:'linear-gradient(135deg,#4b5563 0%,#64748b 50%,#94a3b8 100%)',
+  rainy:'linear-gradient(135deg,#1e3a8a 0%,#2563eb 50%,#3b82f6 100%)',
+  snowy:'linear-gradient(135deg,#60a5fa 0%,#93c5fd 50%,#cbd5e1 100%)',
   stormy:'linear-gradient(135deg,#0f0c29 0%,#302b63 50%,#24243e 100%)',
-  foggy:'linear-gradient(135deg,#8e9eab 0%,#b8c6d4 100%)',
-  night:'linear-gradient(135deg,#0a1628 0%,#15243b 50%,#1c3a5a 100%)',
+  foggy:'linear-gradient(135deg,#64748b 0%,#94a3b8 100%)',
+  night:'linear-gradient(135deg,#090d16 0%,#152238 50%,#1e3a5f 100%)',
   default:'linear-gradient(135deg,#2563eb 0%,#3b82f6 50%,#60a5fa 100%)',
 };
 
 /* ==========================================================
-   UTILS
+   UTILS & NUMBER ANIMATION
    ========================================================== */
-function convT(c){return S.cfg.tempUnit==='F'?Math.round(c*9/5+32)+'°F':Math.round(c)+'°C'}
+function rawT(c){return S.cfg.tempUnit==='F'?Math.round(c*9/5+32):Math.round(c)}
+function unitT(){return S.cfg.tempUnit==='F'?'°F':'°C'}
+function convT(c){return rawT(c)+unitT()}
 function convW(k){return S.cfg.windUnit==='ms'?(k/3.6).toFixed(1)+' m/s':Math.round(k)+' km/s'}
-function uvLabel(v){if(v<=2)return'Düşük';if(v<=5)return'Orta';if(v<=7)return'Yüksek';if(v<=10)return'Çok Yüksek';return'Aşırı'}
+function uvInfo(v){
+  if(v<=2)return{l:'Düşük',c:'#10b981',d:'Güneş gözlüğü yeterli, güvenli seviye.'};
+  if(v<=5)return{l:'Orta',c:'#f59e0b',d:'Öğle saatlerinde şapka ve SPF 30+ krem önerilir.'};
+  if(v<=7)return{l:'Yüksek',c:'#f97316',d:'Gölgede kalın, koruyucu kıyafet ve güneş kremi kullanın.'};
+  if(v<=10)return{l:'Çok Yüksek',c:'#ef4444',d:'11:00-16:00 arası doğrudan güneşten kaçının!'};
+  return{l:'Aşırı',c:'#7e22ce',d:'Dışarı çıkmaktan kaçının, maksimum koruma şart!'};
+}
+function aqiInfo(v){
+  if(v<=20)return{l:'Çok İyi',c:'#10b981',d:'Hava tertemiz! Açık hava sporları için mükemmel.'};
+  if(v<=40)return{l:'İyi',c:'#22c55e',d:'Hava kalitesi tatmin edici, risk neredeyse yok.'};
+  if(v<=60)return{l:'Orta',c:'#f59e0b',d:'Hassas gruplar uzun süreli efordan kaçınmalı.'};
+  if(v<=80)return{l:'Kötü',c:'#f97316',d:'Açık havada yoğun fiziksel aktiviteyi azaltın.'};
+  if(v<=100)return{l:'Çok Kötü',c:'#ef4444',d:'Dış ortam aktivitelerini minimumda tutun.'};
+  return{l:'Tehlikeli',c:'#7e22ce',d:'Ciddi sağlık riski! pencereleri kapalı tutun.'};
+}
 const DIR=['K','KD','D','GD','G','GB','B','KB'];
 
-function animateVal(el,end,suffix='',dur=600){
+function animateVal(el,end,suffix='',dur=650){
+  if(!el)return;
+  if(!S.cfg.animations){el.textContent=end+suffix;return}
   const start=parseInt(el.textContent)||0;
   const range=end-start;
   if(!range){el.textContent=end+suffix;return}
@@ -1034,7 +1231,65 @@ function $(id){return document.getElementById(id)}
 function iq(){lucide.createIcons()}
 
 /* ==========================================================
-   CLOCK
+   3D CURSOR TILT & RADIAL SPOTLIGHT ENGINE
+   ========================================================== */
+const TILT_SELECTOR = '.detail-card, .city-card, .qf-card, .an-stat, .tilt-el, .notif-card';
+
+document.addEventListener('mousemove', e => {
+  if (!S.cfg.animations) return;
+  const card = e.target.closest(TILT_SELECTOR);
+  if (!card) return;
+
+  const rect = card.getBoundingClientRect();
+  const x = e.clientX - rect.left;
+  const y = e.clientY - rect.top;
+
+  // Spotlight coordinates
+  card.style.setProperty('--mx', `${x}px`);
+  card.style.setProperty('--my', `${y}px`);
+  card.classList.add('tilt-el');
+
+  // 3D Tilt calculation
+  const cx = rect.width / 2;
+  const cy = rect.height / 2;
+  const maxDeg = card.classList.contains('aqi-main-card') ? 4 : 8;
+  const rotX = ((y - cy) / cy) * -maxDeg;
+  const rotY = ((x - cx) / cx) * maxDeg;
+
+  card.style.transform = `perspective(800px) rotateX(${rotX.toFixed(2)}deg) rotateY(${rotY.toFixed(2)}deg) translateY(-4px) scale3d(1.015, 1.015, 1.015)`;
+});
+
+document.addEventListener('mouseout', e => {
+  const card = e.target.closest(TILT_SELECTOR);
+  if (!card) return;
+  if (!card.contains(e.relatedTarget)) {
+    card.style.transform = '';
+  }
+});
+
+/* Hero Parallax & Interactive Particles Mouse Tracker */
+const heroMouse = { x: -999, y: -999, active: false };
+const heroEl = $('hero');
+heroEl.addEventListener('mousemove', e => {
+  if (!S.cfg.animations) return;
+  const rect = heroEl.getBoundingClientRect();
+  heroMouse.x = e.clientX - rect.left;
+  heroMouse.y = e.clientY - rect.top;
+  heroMouse.active = true;
+
+  const dx = (heroMouse.x - rect.width / 2) / (rect.width / 2);
+  const dy = (heroMouse.y - rect.height / 2) / (rect.height / 2);
+  const wBox = $('hero-weather-box');
+  if (wBox) wBox.style.transform = `translate(${dx * 10}px, ${dy * 6}px)`;
+});
+heroEl.addEventListener('mouseleave', () => {
+  heroMouse.active = false;
+  const wBox = $('hero-weather-box');
+  if (wBox) wBox.style.transform = '';
+});
+
+/* ==========================================================
+   CLOCK & THEME
    ========================================================== */
 function updateClock(){
   const n=new Date();
@@ -1043,45 +1298,44 @@ function updateClock(){
 }
 setInterval(updateClock,1000);updateClock();
 
-/* ==========================================================
-   THEME
-   ========================================================== */
 function applyTheme(dark){
   document.documentElement.setAttribute('data-theme',dark?'dark':'light');
   $('theme-toggle').querySelector('i').setAttribute('data-lucide',dark?'sun':'moon');
   S.cfg.dark=dark;save();
   const t=$('s-dark');if(t)t.classList.toggle('on',dark);
   iq();
+  if($('page-analysis').classList.contains('active'))renderAnalysis();
 }
 $('theme-toggle').onclick=()=>applyTheme(!S.cfg.dark);
 $('s-dark').onclick=()=>applyTheme(!S.cfg.dark);
 
-/* Animations toggle */
 function applyAnimations(on){
   document.documentElement.setAttribute('data-animations',on?'on':'off');
   S.cfg.animations=on;save();
   $('s-animations').classList.toggle('on',on);
+  if(S.data){
+    const c=S.data.current;
+    startHeroFX(c.is_day?w(c.weather_code).b:'night');
+  }
 }
 $('s-animations').onclick=()=>applyAnimations(!S.cfg.animations);
 
-/* Notifications toggle */
 $('s-notif').onclick=function(){
   S.cfg.notifEnabled=!S.cfg.notifEnabled;save();
   this.classList.toggle('on',S.cfg.notifEnabled);
 };
-
-/* Auto location toggle */
 $('s-autoloc').onclick=function(){
   S.cfg.autoLoc=!S.cfg.autoLoc;save();
   this.classList.toggle('on',S.cfg.autoLoc);
 };
 
 /* ==========================================================
-   SIDEBAR
+   SIDEBAR & NAVIGATION
    ========================================================== */
 const sidebar=$('sidebar');
 $('collapse-btn').onclick=()=>{
   sidebar.classList.toggle('collapsed');
+  setTimeout(()=>{if(wMap)wMap.invalidateSize()},350);
 };
 $('hamburger').onclick=()=>{
   sidebar.classList.toggle('mobile-open');
@@ -1091,32 +1345,30 @@ $('overlay').onclick=()=>{
   sidebar.classList.remove('mobile-open');
   $('overlay').classList.remove('show');
 };
+$('sidebar-city').onclick=()=>goPage('home');
+$('welcome-hint').onclick=()=>$('search-input').focus();
 
-/* ==========================================================
-   NAVIGATION
-   ========================================================== */
 document.querySelectorAll('.nav-item').forEach(btn=>{
   btn.onclick=()=>{
     const pg=btn.dataset.page;
-    document.querySelectorAll('.nav-item').forEach(b=>b.classList.remove('active'));
-    btn.classList.add('active');
-    document.querySelectorAll('.page').forEach(p=>p.classList.remove('active'));
-    $('page-'+pg).classList.add('active');
-    sidebar.classList.remove('mobile-open');
-    $('overlay').classList.remove('show');
-    if(pg==='cities')renderCities();
-    if(pg==='analysis')renderAnalysis();
-    if(pg==='notifications')renderNotifs();
+    goPage(pg);
   };
 });
-function goPage(name){
-  document.querySelectorAll('.nav-item').forEach(b=>b.classList.toggle('active',b.dataset.page===name));
+
+function goPage(pg){
+  document.querySelectorAll('.nav-item').forEach(b=>b.classList.toggle('active',b.dataset.page===pg));
   document.querySelectorAll('.page').forEach(p=>p.classList.remove('active'));
-  $('page-'+name).classList.add('active');
+  $('page-'+pg).classList.add('active');
+  sidebar.classList.remove('mobile-open');
+  $('overlay').classList.remove('show');
+  if(pg==='cities')renderCities();
+  if(pg==='map')initOrUpdateMap();
+  if(pg==='analysis')renderAnalysis();
+  if(pg==='notifications')renderNotifs();
 }
 
 /* ==========================================================
-   SEARCH
+   SEARCH & REVERSE GEOCODING
    ========================================================== */
 const sInput=$('search-input');
 let sTimer,sCache=[];
@@ -1171,33 +1423,60 @@ async function doSearch(){
   }catch(e){showToast('Bağlantı hatası.');hideLoader()}
 }
 
-/* GPS */
+async function resolveLocationName(lat,lon){
+  try{
+    const r=await fetch(`https://nominatim.openstreetmap.org/reverse?format=json&lat=${lat}&lon=${lon}&accept-language=tr`);
+    const d=await r.json();
+    if(d&&d.address){
+      const name=d.address.town||d.address.suburb||d.address.city_district||d.address.city||d.address.province||'Konumunuz';
+      const country=d.address.country||'📍';
+      return{name,country};
+    }
+  }catch{}
+  return{name:'Konumunuz',country:'📍'};
+}
+
 $('gps-btn').onclick=()=>{
   if(!navigator.geolocation){showToast('Konum desteklenmiyor.');return}
   showLoader();
   navigator.geolocation.getCurrentPosition(
-    p=>loadWeather(p.coords.latitude,p.coords.longitude,'Konumunuz','📍'),
+    async p=>{
+      const loc=await resolveLocationName(p.coords.latitude,p.coords.longitude);
+      loadWeather(p.coords.latitude,p.coords.longitude,loc.name,loc.country);
+    },
     ()=>{showToast('Konum izni verilmedi.');hideLoader()}
   );
 };
 
 /* ==========================================================
-   LOAD WEATHER
+   LOAD WEATHER & AIR QUALITY
    ========================================================== */
 async function loadWeather(lat,lon,name,country){
   showLoader();goPage('home');
   try{
-    const url=`${API}?latitude=${lat}&longitude=${lon}`
+    const weatherUrl=`${API}?latitude=${lat}&longitude=${lon}`
       +`&current=temperature_2m,relative_humidity_2m,apparent_temperature,weather_code,cloud_cover,pressure_msl,wind_speed_10m,wind_direction_10m,is_day`
       +`&hourly=temperature_2m,weather_code,is_day,relative_humidity_2m,wind_speed_10m,pressure_msl,precipitation_probability`
       +`&daily=weather_code,temperature_2m_max,temperature_2m_min,sunrise,sunset,uv_index_max,precipitation_probability_max`
       +`&timezone=auto&forecast_days=7`;
-    const r=await fetch(url);
-    if(!r.ok){showToast('HTTP '+r.status);hideLoader();return}
-    const data=await r.json();
+
+    const aqiUrl=`${AQI_API}?latitude=${lat}&longitude=${lon}`
+      +`&current=european_aqi,pm10,pm2_5,nitrogen_dioxide,ozone&timezone=auto`;
+
+    const [rWeather, rAqi] = await Promise.all([
+      fetch(weatherUrl),
+      fetch(aqiUrl).catch(()=>null)
+    ]);
+
+    if(!rWeather.ok){showToast('HTTP '+rWeather.status);hideLoader();return}
+    const data=await rWeather.json();
+    const aqiData=(rAqi&&rAqi.ok)?await rAqi.json():null;
+
     S.city={name,country,lat,lon};
     S.data=data;
-    renderHome(data,name,country);
+    S.aqi=aqiData;
+
+    renderHome(data,aqiData,name,country);
     genNotifs(data,name);
   }catch(e){showToast('Veri alınamadı: '+e.message)}
   hideLoader();
@@ -1206,7 +1485,7 @@ async function loadWeather(lat,lon,name,country){
 /* ==========================================================
    RENDER HOME
    ========================================================== */
-function renderHome(data,name,country){
+function renderHome(data,aqiData,name,country){
   $('welcome').style.display='none';
   const hero=$('hero');hero.classList.add('show');
   const c=data.current;
@@ -1217,7 +1496,7 @@ function renderHome(data,name,country){
   $('hero-city').textContent=name;
   $('hero-date').textContent=(country?country+' · ':'')+new Date().toLocaleDateString('tr-TR',{weekday:'long',day:'numeric',month:'long',year:'numeric'});
   $('hero-emoji').textContent=c.is_day?wm.e:(c.weather_code===0?'🌙':wm.e);
-  $('hero-temp').textContent=convT(c.temperature_2m);
+  animateVal($('hero-temp'),rawT(c.temperature_2m),unitT());
   $('hero-desc').textContent=wm.d;
   updateHeroFav();
 
@@ -1238,23 +1517,31 @@ function renderHome(data,name,country){
     {i:'gauge',l:'Basınç',v:Math.round(c.pressure_msl)+' hPa'},
   ].map(d=>`<div class="hero-chip"><i data-lucide="${d.i}"></i>${d.l}: <span class="hc-val">${d.v}</span></div>`).join('');
 
+  // Rotating SVG Compass for Wind Direction
+  const compassSvg = `<svg class="compass-svg" viewBox="0 0 24 24" style="transform:rotate(${c.wind_direction_10m}deg)">
+    <circle cx="12" cy="12" r="10" fill="none" stroke="currentColor" stroke-width="1.5" opacity="0.35"/>
+    <polygon points="12,3 15,12 12,10 9,12" fill="#10b981"/>
+    <polygon points="12,21 15,12 12,14 9,12" fill="currentColor" opacity="0.4"/>
+  </svg>`;
+
   // Detail cards
   const ds=$('detail-section');ds.style.display='block';
   $('detail-grid').innerHTML=[
-    {cls:'',icon:'thermometer',label:'Hissedilen',val:convT(c.apparent_temperature),sub:''},
-    {cls:'dc-humidity',icon:'droplets',label:'Nem',val:c.relative_humidity_2m+'%',sub:c.relative_humidity_2m>70?'Nemli':'Normal'},
-    {cls:'dc-wind',icon:'wind',label:'Rüzgar',val:convW(c.wind_speed_10m),sub:''},
-    {cls:'dc-direction',icon:'compass',label:'Yön',val:DIR[dirIdx],sub:c.wind_direction_10m+'°'},
-    {cls:'dc-pressure',icon:'gauge',label:'Basınç',val:Math.round(c.pressure_msl)+' hPa',sub:''},
-    {cls:'dc-cloud',icon:'cloud',label:'Bulutluluk',val:c.cloud_cover+'%',sub:''},
-    {cls:'dc-sunrise',icon:'sunrise',label:'Gün Doğumu',val:data.daily.sunrise[0].slice(11,16),sub:''},
-    {cls:'dc-sunset',icon:'sunset',label:'Gün Batımı',val:data.daily.sunset[0].slice(11,16),sub:''},
+    {cls:'tilt-el',icon:'thermometer',label:'Hissedilen',val:convT(c.apparent_temperature),sub:Math.abs(c.apparent_temperature-c.temperature_2m)>2?'Gerçekten farklı':'Gerçeğe yakın'},
+    {cls:'dc-humidity tilt-el',icon:'droplets',label:'Nem',val:c.relative_humidity_2m+'%',sub:c.relative_humidity_2m>70?'Yüksek nem':(c.relative_humidity_2m<30?'Kuru hava':'İdeal nem')},
+    {cls:'dc-wind tilt-el',icon:'wind',label:'Rüzgar',val:convW(c.wind_speed_10m),sub:c.wind_speed_10m>30?'Kuvvetli':'Hafif / Orta'},
+    {cls:'dc-direction tilt-el',icon:'compass',label:'Rüzgar Yönü',val:`${compassSvg}<span>${DIR[dirIdx]}</span>`,sub:c.wind_direction_10m+'° açı'},
+    {cls:'dc-pressure tilt-el',icon:'gauge',label:'Basınç',val:Math.round(c.pressure_msl)+' hPa',sub:c.pressure_msl>1015?'Yüksek basınç':'Normal basınç'},
+    {cls:'dc-cloud tilt-el',icon:'cloud',label:'Bulutluluk',val:c.cloud_cover+'%',sub:c.cloud_cover>75?'Kapalı gökyüzü':'Açık / Parçalı'},
+    {cls:'dc-sunrise tilt-el',icon:'sunrise',label:'Gün Doğumu',val:data.daily.sunrise[0].slice(11,16),sub:'Sabah'},
+    {cls:'dc-sunset tilt-el',icon:'sunset',label:'Gün Batımı',val:data.daily.sunset[0].slice(11,16),sub:'Akşam'},
   ].map(d=>`<div class="detail-card ${d.cls}">
     <div class="dc-top"><div class="dc-icon"><i data-lucide="${d.icon}"></i></div><div class="dc-label">${d.label}</div></div>
     <div class="dc-val">${d.val}</div>
     ${d.sub?'<div class="dc-sub">'+d.sub+'</div>':''}
   </div>`).join('');
 
+  renderAqiAndUv(data,aqiData);
   startHeroFX(bg);
   renderHourly(data);
   renderForecast(data);
@@ -1263,50 +1550,136 @@ function renderHome(data,name,country){
 }
 
 /* ==========================================================
-   HERO CANVAS FX
+   RENDER AQI & UV
    ========================================================== */
-let heroAF;
+function renderAqiAndUv(data,aqiData){
+  const wrap=$('aqi-wrap');
+  wrap.classList.add('show');
+
+  // AQI
+  if(aqiData&&aqiData.current){
+    const ac=aqiData.current;
+    const score=Math.round(ac.european_aqi||18);
+    const info=aqiInfo(score);
+    $('aqi-badge').textContent=info.l;
+    $('aqi-badge').style.background=info.c;
+    animateVal($('aqi-score'),score,'');
+    $('aqi-desc').textContent=info.d;
+    $('aqi-thumb').style.left=Math.min(Math.max(score,4),100)+'%';
+
+    $('aqi-metrics').innerHTML=[
+      {l:'PM2.5',v:ac.pm2_5!=null?ac.pm2_5.toFixed(1):'—',u:'µg/m³'},
+      {l:'PM10',v:ac.pm10!=null?ac.pm10.toFixed(1):'—',u:'µg/m³'},
+      {l:'NO₂',v:ac.nitrogen_dioxide!=null?ac.nitrogen_dioxide.toFixed(1):'—',u:'µg/m³'},
+      {l:'Ozon (O₃)',v:ac.ozone!=null?ac.ozone.toFixed(1):'—',u:'µg/m³'},
+    ].map(m=>`<div class="aqi-m">
+      <div class="aqi-m-lbl">${m.l}</div>
+      <div class="aqi-m-val">${m.v}</div>
+      <div class="aqi-m-unit">${m.u}</div>
+    </div>`).join('');
+  }
+
+  // UV
+  const uvMax=data.daily.uv_index_max?data.daily.uv_index_max[0]:0;
+  const uvi=uvInfo(uvMax);
+  $('uv-badge').textContent=uvi.l;
+  $('uv-badge').style.background=uvi.c;
+  $('uv-score').textContent=uvMax.toFixed(1);
+  $('uv-desc').textContent=uvi.d;
+  $('uv-thumb').style.left=Math.min(Math.max((uvMax/11)*100,4),100)+'%';
+
+  // Daylight duration
+  const sr=new Date(data.daily.sunrise[0]);
+  const ss=new Date(data.daily.sunset[0]);
+  const diffMin=Math.round((ss-sr)/60000);
+  const hrs=Math.floor(diffMin/60),mins=diffMin%60;
+
+  $('sun-metrics').innerHTML=[
+    {l:'Gün Işığı Süresi',v:`${hrs} sa ${mins} dk`,u:'Toplam gündüz'},
+    {l:'Yağış Olasılığı',v:(data.daily.precipitation_probability_max?data.daily.precipitation_probability_max[0]:0)+'%',u:'Bugün maksimum'},
+  ].map(m=>`<div class="aqi-m">
+    <div class="aqi-m-lbl">${m.l}</div>
+    <div class="aqi-m-val">${m.v}</div>
+    <div class="aqi-m-unit">${m.u}</div>
+  </div>`).join('');
+}
+
+/* ==========================================================
+   HERO CANVAS FX (CURSOR REACTIVE)
+   ========================================================== */
+let heroAF, currentHeroType = 'default';
 function startHeroFX(type){
-  if(!S.cfg.animations){cancelAnimationFrame(heroAF);return}
+  currentHeroType = type;
   cancelAnimationFrame(heroAF);
   const cv=$('hero-canvas'),ctx=cv.getContext('2d');
   const rect=cv.parentElement.getBoundingClientRect();
   cv.width=rect.width;cv.height=rect.height;
+  if(!S.cfg.animations){ctx.clearRect(0,0,cv.width,cv.height);return}
+
   const ps=[];
-  const n={rainy:90,stormy:120,snowy:50,sunny:25,night:50}[type]||0;
+  const n={rainy:95,stormy:125,snowy:60,sunny:32,night:60,cloudy:25}[type]||20;
   for(let i=0;i<n;i++){
     const x=Math.random()*cv.width,y=Math.random()*cv.height;
-    if(type==='rainy'||type==='stormy')ps.push({x,y,vy:5+Math.random()*4,l:8+Math.random()*6});
-    else if(type==='snowy')ps.push({x,y,vy:.8+Math.random()*1.2,r:1.5+Math.random()*3,w:Math.random()*Math.PI*2});
-    else if(type==='sunny')ps.push({x,y,vy:-.2-Math.random()*.3,r:1+Math.random()*2,a:Math.random()});
-    else if(type==='night')ps.push({x,y:Math.random()*cv.height*.6,r:.5+Math.random()*1.5,tw:Math.random()*Math.PI*2});
+    if(type==='rainy'||type==='stormy')ps.push({x,y,vx:0,vy:5+Math.random()*4,l:9+Math.random()*7});
+    else if(type==='snowy')ps.push({x,y,vx:0,vy:.8+Math.random()*1.2,r:1.8+Math.random()*3,w:Math.random()*Math.PI*2});
+    else if(type==='night')ps.push({x,y:Math.random()*cv.height*.75,ox:x,oy:y,r:.8+Math.random()*1.8,tw:Math.random()*Math.PI*2});
+    else ps.push({x,y,vx:0,vy:-.25-Math.random()*.35,r:1.5+Math.random()*2.5,a:Math.random()*Math.PI*2});
   }
-  if(!n){ctx.clearRect(0,0,cv.width,cv.height);return}
+
   (function frame(){
     ctx.clearRect(0,0,cv.width,cv.height);
+
+    // Subtle cursor halo inside hero canvas
+    if(heroMouse.active){
+      const grad=ctx.createRadialGradient(heroMouse.x,heroMouse.y,4,heroMouse.x,heroMouse.y,110);
+      grad.addColorStop(0,'rgba(255,255,255,0.18)');
+      grad.addColorStop(1,'rgba(255,255,255,0)');
+      ctx.fillStyle=grad;
+      ctx.beginPath();ctx.arc(heroMouse.x,heroMouse.y,110,0,Math.PI*2);ctx.fill();
+    }
+
     ps.forEach(p=>{
+      // Cursor repulsion physics
+      if(heroMouse.active){
+        const dx=p.x-heroMouse.x, dy=p.y-heroMouse.y;
+        const dist=Math.hypot(dx,dy);
+        const radius=95;
+        if(dist<radius && dist>0.1){
+          const force=(radius-dist)/radius;
+          p.x+=(dx/dist)*force*4.2;
+          p.y+=(dy/dist)*force*2.8;
+        }
+      }
+
       if(type==='rainy'||type==='stormy'){
-        ctx.beginPath();ctx.strokeStyle='rgba(255,255,255,.18)';ctx.lineWidth=1;
-        ctx.moveTo(p.x,p.y);ctx.lineTo(p.x+1,p.y+p.l);ctx.stroke();
-        p.y+=p.vy;if(p.y>cv.height){p.y=-8;p.x=Math.random()*cv.width}
+        ctx.beginPath();ctx.strokeStyle='rgba(255,255,255,.24)';ctx.lineWidth=1.2;
+        ctx.moveTo(p.x,p.y);ctx.lineTo(p.x+1.2,p.y+p.l);ctx.stroke();
+        p.y+=p.vy;if(p.y>cv.height){p.y=-10;p.x=Math.random()*cv.width}
       }else if(type==='snowy'){
-        p.w+=.025;p.x+=Math.sin(p.w)*.5;p.y+=p.vy;
+        p.w+=.025;p.x+=Math.sin(p.w)*.55;p.y+=p.vy;
         ctx.beginPath();ctx.arc(p.x,p.y,p.r,0,Math.PI*2);
-        ctx.fillStyle='rgba(255,255,255,.5)';ctx.fill();
-        if(p.y>cv.height){p.y=-4;p.x=Math.random()*cv.width}
-      }else if(type==='sunny'){
-        p.a+=.003;p.y+=p.vy;
-        ctx.beginPath();ctx.arc(p.x,p.y,p.r,0,Math.PI*2);
-        ctx.fillStyle=`rgba(255,255,200,${.1+Math.abs(Math.sin(p.a))*.2})`;ctx.fill();
-        if(p.y<-4){p.y=cv.height;p.x=Math.random()*cv.width}
+        ctx.fillStyle='rgba(255,255,255,.6)';ctx.fill();
+        if(p.y>cv.height){p.y=-6;p.x=Math.random()*cv.width}
       }else if(type==='night'){
-        p.tw+=.012;
+        p.tw+=.018;
         ctx.beginPath();ctx.arc(p.x,p.y,p.r,0,Math.PI*2);
-        ctx.fillStyle=`rgba(255,255,255,${.15+Math.abs(Math.sin(p.tw))*.45})`;ctx.fill();
+        ctx.fillStyle=`rgba(255,255,255,${.2+Math.abs(Math.sin(p.tw))*.55})`;ctx.fill();
+      }else{
+        p.a+=.01;p.y+=p.vy;
+        ctx.beginPath();ctx.arc(p.x,p.y,p.r,0,Math.PI*2);
+        ctx.fillStyle=`rgba(255,255,220,${.12+Math.abs(Math.sin(p.a))*.25})`;ctx.fill();
+        if(p.y<-6){p.y=cv.height+4;p.x=Math.random()*cv.width}
       }
     });
     heroAF=requestAnimationFrame(frame);
   })();
+}
+
+// Keep hero canvas responsive on window or sidebar resize
+if(window.ResizeObserver){
+  new ResizeObserver(()=>{
+    if($('hero').classList.contains('show')) startHeroFX(currentHeroType);
+  }).observe($('hero'));
 }
 
 /* ==========================================================
@@ -1395,13 +1768,13 @@ function renderForecast(data){
 }
 
 /* ==========================================================
-   QUICK FAVS
+   QUICK FAVS & FAVORITES
    ========================================================== */
 async function renderQF(){
   const wrap=$('qf-wrap'),sc=$('qf-scroll');
   if(!S.favs.length){wrap.classList.remove('show');return}
   wrap.classList.add('show');
-  sc.innerHTML=S.favs.map((f,i)=>`<div class="qf-card" data-idx="${i}">
+  sc.innerHTML=S.favs.map((f,i)=>`<div class="qf-card tilt-el" data-idx="${i}">
     <div class="qf-city"><i data-lucide="map-pin"></i>${f.name}</div>
     <div class="qf-row"><span class="qf-emoji">⏳</span><span class="qf-temp">...</span></div>
     <div class="qf-desc">Yükleniyor</div>
@@ -1425,9 +1798,6 @@ $('qf-scroll').onclick=e=>{
   if(f){sInput.value=f.name;loadWeather(f.lat,f.lon,f.name,f.country)}
 };
 
-/* ==========================================================
-   FAVORITES
-   ========================================================== */
 $('hero-fav').onclick=()=>{
   if(!S.city)return;
   const idx=S.favs.findIndex(f=>f.name===S.city.name);
@@ -1439,7 +1809,7 @@ function updateHeroFav(){
 }
 
 /* ==========================================================
-   CITIES PAGE
+   CITIES PAGE (FIXED NIGHT ICON)
    ========================================================== */
 async function renderCities(){
   const ct=$('cities-content');
@@ -1449,8 +1819,8 @@ async function renderCities(){
   }
   ct.innerHTML='<div class="cities-grid" id="cg"></div>';
   const grid=$('cg');
-  grid.innerHTML=S.favs.map((f,i)=>`<div class="city-card" data-idx="${i}">
-    <button class="cc-del" data-di="${i}"><i data-lucide="x"></i></button>
+  grid.innerHTML=S.favs.map((f,i)=>`<div class="city-card tilt-el" data-idx="${i}">
+    <button class="cc-del" data-di="${i}" title="Kaldır"><i data-lucide="x"></i></button>
     <div class="cc-name"><i data-lucide="map-pin"></i>${f.name}</div>
     <div class="cc-main"><span class="cc-emoji">⏳</span><span class="cc-temp">...</span></div>
     <div class="cc-desc">Yükleniyor...</div><div class="cc-details"></div>
@@ -1462,7 +1832,7 @@ async function renderCities(){
       const r=await fetch(`${API}?latitude=${f.lat}&longitude=${f.lon}&current=temperature_2m,weather_code,is_day,relative_humidity_2m,wind_speed_10m&daily=temperature_2m_max,temperature_2m_min&timezone=auto&forecast_days=1`);
       const d=await r.json();const wm=w(d.current.weather_code);
       const card=grid.children[i];if(!card)continue;
-      card.querySelector('.cc-emoji').textContent=d.current.is_day?wm.e:wm.e;
+      card.querySelector('.cc-emoji').textContent=d.current.is_day?wm.e:(d.current.weather_code===0?'🌙':wm.e);
       card.querySelector('.cc-temp').textContent=convT(d.current.temperature_2m);
       card.querySelector('.cc-desc').textContent=wm.d;
       card.querySelector('.cc-details').innerHTML=`
@@ -1482,7 +1852,68 @@ async function renderCities(){
 }
 
 /* ==========================================================
-   ANALYSIS PAGE (Chart.js)
+   INTERACTIVE MAP PAGE (LEAFLET)
+   ========================================================== */
+let wMap=null, mapMarker=null, radarLayer=null;
+async function initOrUpdateMap(){
+  const lat = S.city ? S.city.lat : 41.0082;
+  const lon = S.city ? S.city.lon : 28.9784;
+  const zoom = S.city ? 10 : 6;
+
+  if(!wMap){
+    wMap = L.map('weather-map').setView([lat, lon], zoom);
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      attribution: '© OpenStreetMap'
+    }).addTo(wMap);
+
+    wMap.on('click', async e => {
+      const {lat: cLat, lng: cLon} = e.latlng;
+      const loc = await resolveLocationName(cLat, cLon);
+      loadWeather(cLat, cLon, loc.name, loc.country);
+    });
+  } else {
+    setTimeout(()=>{
+      wMap.invalidateSize();
+      wMap.setView([lat, lon], zoom);
+    }, 100);
+  }
+
+  if(mapMarker) wMap.removeLayer(mapMarker);
+  if(S.city && S.data){
+    const c = S.data.current;
+    const wm = w(c.weather_code);
+    mapMarker = L.marker([S.city.lat, S.city.lon]).addTo(wMap)
+      .bindPopup(`<b>${S.city.name}</b><br>${wm.e} ${convT(c.temperature_2m)} — ${wm.d}`)
+      .openPopup();
+  }
+}
+
+$('map-layer-seg').onclick = async e => {
+  const btn = e.target.closest('.seg-btn');
+  if(!btn || !wMap) return;
+  document.querySelectorAll('#map-layer-seg .seg-btn').forEach(b=>b.classList.remove('active'));
+  btn.classList.add('active');
+
+  if(btn.dataset.layer === 'radar'){
+    try{
+      const r = await fetch('https://api.rainviewer.com/public/weather-maps.json');
+      const d = await r.json();
+      const past = d.radar.past;
+      if(past && past.length){
+        const latest = past[past.length - 1].path;
+        if(radarLayer) wMap.removeLayer(radarLayer);
+        radarLayer = L.tileLayer(`https://tilecache.rainviewer.com${latest}/256/{z}/{x}/{y}/2/1_1.png`, {
+          opacity: 0.65
+        }).addTo(wMap);
+      }
+    }catch{showToast('Radar katmanı yüklenemedi.')}
+  } else {
+    if(radarLayer){wMap.removeLayer(radarLayer);radarLayer=null;}
+  }
+};
+
+/* ==========================================================
+   ANALYSIS PAGE (FIXED TEMP UNIT CONVERSION)
    ========================================================== */
 let charts=[];
 function renderAnalysis(){
@@ -1492,33 +1923,32 @@ function renderAnalysis(){
     return;
   }
   charts.forEach(c=>c.destroy());charts=[];
-  const d=S.data,c=d.current,h=d.hourly,dy=d.daily;
+  const d=S.data,h=d.hourly,dy=d.daily;
   ct.innerHTML=`
     <div class="sec-header" style="margin-bottom:16px"><i data-lucide="map-pin"></i> ${S.city.name} — Detaylı Analiz</div>
     <div class="analysis-stats" id="an-stats"></div>
     <div class="charts-grid">
-      <div class="chart-card"><div class="card-title"><i data-lucide="thermometer"></i>24 Saatlik Sıcaklık</div><canvas id="ch-temp"></canvas></div>
-      <div class="chart-card"><div class="card-title"><i data-lucide="droplets"></i>24 Saatlik Nem</div><canvas id="ch-hum"></canvas></div>
-      <div class="chart-card"><div class="card-title"><i data-lucide="wind"></i>24 Saatlik Rüzgar</div><canvas id="ch-wind"></canvas></div>
-      <div class="chart-card"><div class="card-title"><i data-lucide="cloud-rain"></i>7 Günlük Yağış İhtimali</div><canvas id="ch-rain"></canvas></div>
+      <div class="chart-card"><div class="card-title"><i data-lucide="thermometer"></i>24 Saatlik Sıcaklık (${unitT()})</div><canvas id="ch-temp"></canvas></div>
+      <div class="chart-card"><div class="card-title"><i data-lucide="droplets"></i>24 Saatlik Nem (%)</div><canvas id="ch-hum"></canvas></div>
+      <div class="chart-card"><div class="card-title"><i data-lucide="wind"></i>24 Saatlik Rüzgar (${S.cfg.windUnit==='ms'?'m/s':'km/s'})</div><canvas id="ch-wind"></canvas></div>
+      <div class="chart-card"><div class="card-title"><i data-lucide="cloud-rain"></i>7 Günlük Yağış İhtimali (%)</div><canvas id="ch-rain"></canvas></div>
     </div>`;
   iq();
 
-  // Stats
+  const uvVal = dy.uv_index_max?dy.uv_index_max[0]:0;
   $('an-stats').innerHTML=[
-    {icon:'☀️',label:'UV İndeks',val:dy.uv_index_max?dy.uv_index_max[0]:'—',sub:uvLabel(dy.uv_index_max?dy.uv_index_max[0]:0),bg:'rgba(251,146,60,.1)'},
+    {icon:'☀️',label:'UV İndeks',val:uvVal||'—',sub:uvInfo(uvVal).l,bg:'rgba(251,146,60,.1)'},
     {icon:'🌧️',label:'Yağış İhtimali',val:(dy.precipitation_probability_max?dy.precipitation_probability_max[0]:'—')+'%',sub:'Bugün',bg:'rgba(59,130,246,.1)'},
     {icon:'🌅',label:'Gün Doğumu',val:dy.sunrise[0].slice(11,16),sub:'',bg:'rgba(251,146,60,.1)'},
     {icon:'🌇',label:'Gün Batımı',val:dy.sunset[0].slice(11,16),sub:'',bg:'rgba(236,72,153,.1)'},
     {icon:'🌡️',label:'Maks',val:convT(dy.temperature_2m_max[0]),sub:'Bugün',bg:'rgba(239,68,68,.1)'},
     {icon:'❄️',label:'Min',val:convT(dy.temperature_2m_min[0]),sub:'Bugün',bg:'rgba(59,130,246,.1)'},
-  ].map(s=>`<div class="an-stat"><div class="as-icon" style="background:${s.bg}">${s.icon}</div><div class="as-label">${s.label}</div><div class="as-val">${s.val}</div>${s.sub?'<div class="as-sub">'+s.sub+'</div>':''}</div>`).join('');
+  ].map(s=>`<div class="an-stat tilt-el"><div class="as-icon" style="background:${s.bg}">${s.icon}</div><div class="as-label">${s.label}</div><div class="as-val">${s.val}</div>${s.sub?'<div class="as-sub">'+s.sub+'</div>':''}</div>`).join('');
 
-  // Chart data prep
   const now=new Date();
   let si=0;for(let i=0;i<h.time.length;i++){if(new Date(h.time[i])>=now){si=i;break}}
   const labels=h.time.slice(si,si+24).map(t=>new Date(t).toLocaleTimeString('tr-TR',{hour:'2-digit',minute:'2-digit'}));
-  const temps=h.temperature_2m.slice(si,si+24);
+  const temps=h.temperature_2m.slice(si,si+24).map(v=>rawT(v));
   const hums=h.relative_humidity_2m.slice(si,si+24);
   const winds=h.wind_speed_10m.slice(si,si+24);
 
@@ -1542,7 +1972,7 @@ function renderAnalysis(){
       x:{grid:{color:gridColor},ticks:{color:textColor,font:{size:10,family:'Inter'},maxRotation:0,maxTicksLimit:8}},
       y:{grid:{color:gridColor},ticks:{color:textColor,font:{size:10,family:'Inter'}}},
     },
-    elements:{line:{tension:.4},point:{radius:2,hoverRadius:5}},
+    elements:{line:{tension:.4},point:{radius:2,hoverRadius:6}},
     animation:{duration:800,easing:'easeOutQuart'},
   };
 
@@ -1553,18 +1983,17 @@ function renderAnalysis(){
       type:'line',
       data:{labels,datasets:[{label,data,
         borderColor:color,borderWidth:2.5,
-        backgroundColor:color.replace('1)','0.1)'),fill:true,
+        backgroundColor:color.replace('1)','0.12)'),fill:true,
         pointBackgroundColor:color,
       }]},
       options:{...baseOpts},
     });
     charts.push(ch);
   }
-  mkChart('ch-temp','Sıcaklık',temps,'rgba(239,68,68,1)');
-  mkChart('ch-hum','Nem',hums,'rgba(6,182,212,1)');
+  mkChart('ch-temp',`Sıcaklık (${unitT()})`,temps,'rgba(239,68,68,1)');
+  mkChart('ch-hum','Nem (%)',hums,'rgba(6,182,212,1)');
   mkChart('ch-wind','Rüzgar',winds.map(v=>S.cfg.windUnit==='ms'?+(v/3.6).toFixed(1):Math.round(v)),'rgba(139,92,246,1)');
 
-  // Rain bar chart
   const rainLabels=dy.time.map(t=>new Date(t).toLocaleDateString('tr-TR',{weekday:'short',day:'numeric'}));
   const rainData=dy.precipitation_probability_max||dy.time.map(()=>0);
   const rainCtx=$('ch-rain');
@@ -1600,17 +2029,17 @@ function genNotifs(data,city){
   if([95,96,99].includes(c.weather_code))
     ns.push({type:'nc-danger',icon:'⛈️',title:'Fırtına uyarısı!',text:`${city} bölgesinde fırtına var. Mümkünse dışarı çıkmayın.`,time:t});
   if(c.temperature_2m<0)
-    ns.push({type:'nc-warn',icon:'🥶',title:'Dondurucu soğuk',text:`Sıcaklık ${Math.round(c.temperature_2m)}°C. Kalın giyinin!`,time:t});
+    ns.push({type:'nc-warn',icon:'🥶',title:'Dondurucu soğuk',text:`Sıcaklık ${convT(c.temperature_2m)}. Kalın giyinin!`,time:t});
   if(c.temperature_2m>35)
-    ns.push({type:'nc-danger',icon:'🥵',title:'Aşırı sıcak uyarısı',text:`Sıcaklık ${Math.round(c.temperature_2m)}°C. Bol su için ve güneşten korunun.`,time:t});
+    ns.push({type:'nc-danger',icon:'🥵',title:'Aşırı sıcak uyarısı',text:`Sıcaklık ${convT(c.temperature_2m)}. Bol su için ve güneşten korunun.`,time:t});
   if([71,73,75,77,85,86].includes(c.weather_code))
     ns.push({type:'nc-warn',icon:'❄️',title:'Kar yağışı',text:`${city} bölgesinde kar var. Yollar kaygan olabilir.`,time:t});
   if(c.wind_speed_10m>50)
-    ns.push({type:'nc-warn',icon:'💨',title:'Kuvvetli rüzgar',text:`Rüzgar hızı ${Math.round(c.wind_speed_10m)} km/s. Dikkatli olun.`,time:t});
+    ns.push({type:'nc-warn',icon:'💨',title:'Kuvvetli rüzgar',text:`Rüzgar hızı ${convW(c.wind_speed_10m)}. Dikkatli olun.`,time:t});
   if(d.temperature_2m_max[0]-d.temperature_2m_min[0]>15)
     ns.push({type:'nc-info',icon:'🌡️',title:'Geniş sıcaklık farkı',text:`Bugün en düşük ${convT(d.temperature_2m_min[0])}, en yüksek ${convT(d.temperature_2m_max[0])}. Katmanlı giyinin.`,time:t});
 
-  ns.push({type:'nc-success',icon:'✅',title:'Hava durumu güncellendi',text:`${city} için veriler başarıyla güncellendi.`,time:t});
+  ns.push({type:'nc-success',icon:'✅',title:'Hava durumu güncellendi',text:`${city} için hava ve hava kalitesi verileri başarıyla güncellendi.`,time:t});
   S.notifs=ns;
   updateBadge();
 }
@@ -1626,7 +2055,7 @@ function renderNotifs(){
     ct.innerHTML=`<div class="empty-state"><div class="es-icon">🔔</div><h3>Bildirim yok</h3><p>Bir şehir aradığınızda hava uyarıları burada görünecek.</p></div>`;
     return;
   }
-  ct.innerHTML=`<div class="notif-list">${S.notifs.map(n=>`<div class="notif-card ${n.type}">
+  ct.innerHTML=`<div class="notif-list">${S.notifs.map(n=>`<div class="notif-card tilt-el ${n.type}">
     <div class="nc-icon">${n.icon}</div>
     <div class="nc-body">
       <div class="nc-title">${n.title}</div>
@@ -1644,13 +2073,13 @@ $('seg-temp').onclick=e=>{
   const btn=e.target.closest('.seg-btn');if(!btn)return;
   document.querySelectorAll('#seg-temp .seg-btn').forEach(b=>b.classList.remove('active'));
   btn.classList.add('active');S.cfg.tempUnit=btn.dataset.val;save();
-  if(S.data)renderHome(S.data,S.city.name,S.city.country);
+  if(S.data)renderHome(S.data,S.aqi,S.city.name,S.city.country);
 };
 $('seg-wind').onclick=e=>{
   const btn=e.target.closest('.seg-btn');if(!btn)return;
   document.querySelectorAll('#seg-wind .seg-btn').forEach(b=>b.classList.remove('active'));
   btn.classList.add('active');S.cfg.windUnit=btn.dataset.val;save();
-  if(S.data)renderHome(S.data,S.city.name,S.city.country);
+  if(S.data)renderHome(S.data,S.aqi,S.city.name,S.city.country);
 };
 
 /* ==========================================================
@@ -1658,17 +2087,18 @@ $('seg-wind').onclick=e=>{
    ========================================================== */
 applyTheme(S.cfg.dark);
 applyAnimations(S.cfg.animations);
-$('s-notif').classList.toggle('on',S.cfg.notifEnabled);
-$('s-autoloc').classList.toggle('on',S.cfg.autoLoc);
+$('s-notif').classList.toggle('on',S.cfg.notifEnabled);$('s-autoloc').classList.toggle('on',S.cfg.autoLoc);
 if(S.cfg.tempUnit==='F')document.querySelectorAll('#seg-temp .seg-btn').forEach(b=>b.classList.toggle('active',b.dataset.val==='F'));
 if(S.cfg.windUnit==='ms')document.querySelectorAll('#seg-wind .seg-btn').forEach(b=>b.classList.toggle('active',b.dataset.val==='ms'));
 renderQF();
 iq();
 
-// Auto location
 if(S.cfg.autoLoc&&navigator.geolocation){
   navigator.geolocation.getCurrentPosition(
-    p=>loadWeather(p.coords.latitude,p.coords.longitude,'Konumunuz','📍'),
+    async p=>{
+      const loc=await resolveLocationName(p.coords.latitude,p.coords.longitude);
+      loadWeather(p.coords.latitude,p.coords.longitude,loc.name,loc.country);
+    },
     ()=>{}
   );
 }
