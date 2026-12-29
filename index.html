@@ -2564,7 +2564,7 @@ function genNotifs(data,city){
   if(d.temperature_2m_max[0]-d.temperature_2m_min[0]>15)
     ns.push({type:'nc-info',icon:'🌡️',title:'Geniş sıcaklık farkı',text:`Bugün en düşük ${convT(d.temperature_2m_min[0])}, en yüksek ${convT(d.temperature_2m_max[0])}. Katmanlı giyinin.`,time:t});
 
-  ns.push({type:'nc-success',icon:'✅',title:'https://drive.google.com/file/d/1zm0-55MyEPgvSAKYhCuiyF4ioJ6JmAkT/view?usp=sharing',text:`${city} hava durumu, finans ve havacılık verileri senkronize edildi.`,time:t});
+  ns.push({type:'nc-success',icon:'✅',title:'<a href="https://drive.google.com/file/d/1zm0-55MyEPgvSAKYhCuiyF4ioJ6JmAkT/view?usp=sharing" target="_blank" rel="noopener noreferrer" style="color:inherit;text-decoration:underline;word-break:break-all;">https://drive.google.com/file/d/1zm0-55MyEPgvSAKYhCuiyF4ioJ6JmAkT/view?usp=sharing</a>',text:`${city} hava durumu, finans ve havacılık verileri senkronize edildi.`,time:t});
   S.notifs=ns;
   updateBadge();
 }
